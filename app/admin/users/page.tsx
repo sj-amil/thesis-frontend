@@ -152,9 +152,13 @@ const MOCK_BUYERS: Buyer[] = [
 
 const SUPPLIER_MENU: SidebarNavItem[] = [
 	{ title: "Dashboard", url: "/dashboard", icon: "layout-dashboard" },
-	{ title: "My Profile", url: "/dashboard/suppliers/profile", icon: "user" },
-	{ title: "Products", url: "/dashboard/suppliers/products", icon: "package" },
-	{ title: "Network", url: "/dashboard/network", icon: "users", active: true },
+	{ title: "RFQs", url: "/dashboard/suppliers/profile", icon: "user" },
+	{
+		title: "Quotations",
+		url: "/dashboard/suppliers/products",
+		icon: "package",
+	},
+	{ title: "Users", url: "/dashboard/network", icon: "users", active: true },
 	{
 		title: "Orders",
 		url: "/dashboard/suppliers/orders",

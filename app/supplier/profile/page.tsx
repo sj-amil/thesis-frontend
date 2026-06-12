@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
-// Zod schema matching your Go SupplierProfile struct
+// Zod schema matching to Go SupplierProfile struct
 const supplierSchema = z.object({
 	company_name: z.string().min(1, "Company name is required").max(255),
 	contact_info: z.string().max(255).optional().or(z.literal("")),
