@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react"; // ✅ Added useEffect
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm, useFieldArray } from "react-hook-form";
+import { useForm, useFieldArray, Controller } from "react-hook-form";
 import * as z from "zod";
 import {
 	ArrowLeft,
@@ -32,15 +32,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
-import {
-	Form,
-	FormControl,
-	FormDescription,
-	FormField,
-	FormItem,
-	FormLabel,
-	FormMessage,
-} from "@/components/ui/form";
 import {
 	Table,
 	TableBody,
@@ -118,11 +109,10 @@ const formatCurrency = (amount: number) =>
 		amount,
 	);
 
-const generateRFQNumber = () => {
+// ✅ Make this deterministic for SSR fallback
+const generateRFQNumber = (seed = "xxxx") => {
 	const date = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-	const random = Math.floor(Math.random() * 10000)
-		.toString()
-		.padStart(4, "0");
+	const random = seed.slice(-4).padStart(4, "0");
 	return `RFQ-${date}-${random}`;
 };
 
@@ -198,9 +188,28 @@ function ConfirmationModal({
 export default function CreateRFQPage() {
 	const router = useRouter();
 	const [showConfirmation, setShowConfirmation] = useState(false);
-	const [rfqNumber] = useState(generateRFQNumber());
 
-	const form = useForm<RFQFormValues>({
+	// ✅ Start with deterministic placeholder for SSR
+	const [rfqNumber, setRfqNumber] = useState<string>(generateRFQNumber("ssr"));
+
+	// ✅ Generate real random number only on client after mount
+	useEffect(() => {
+		const date = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+		const random = Math.floor(Math.random() * 10000)
+			.toString()
+			.padStart(4, "0");
+		setRfqNumber(`RFQ-${date}-${random}`);
+	}, []);
+
+	const {
+		register,
+		control,
+		handleSubmit,
+		formState: { errors },
+		watch,
+		getValues,
+		setValue,
+	} = useForm<RFQFormValues>({
 		resolver: zodResolver(rfqSchema),
 		defaultValues: {
 			title: "",
@@ -224,15 +233,16 @@ export default function CreateRFQPage() {
 	});
 
 	const { fields, append, remove } = useFieldArray({
-		control: form.control,
+		control,
 		name: "items",
 	});
 
 	// 🔹 Calculate totals
-	const { subtotal, tax, total } = form.watch("items").reduce(
+	const items = watch("items");
+	const { subtotal, tax, total } = items.reduce(
 		(acc, item) => {
-			const lineTotal = item.quantity * item.unitPrice;
-			const lineTax = item.taxable ? lineTotal * 0.15 : 0; // Example 15% tax
+			const lineTotal = (item?.quantity || 0) * (item?.unitPrice || 0);
+			const lineTax = item?.taxable ? lineTotal * 0.15 : 0;
 			return {
 				subtotal: acc.subtotal + lineTotal,
 				tax: acc.tax + lineTax,
@@ -313,438 +323,365 @@ export default function CreateRFQPage() {
 										<Button variant="outline" onClick={() => router.back()}>
 											Cancel
 										</Button>
-										<Button onClick={form.handleSubmit(onSubmit)}>
-											Submit RFQ
-										</Button>
+										<Button onClick={handleSubmit(onSubmit)}>Submit RFQ</Button>
 									</div>
 								</div>
 							</div>
 
 							{/* Invoice-Style Form */}
-							<Form {...form}>
-								<form
-									onSubmit={form.handleSubmit(onSubmit)}
-									className="space-y-6"
-								>
-									{/* RFQ Header */}
-									<Card>
-										<CardHeader>
-											<CardTitle>RFQ Details</CardTitle>
-											<CardDescription>
-												Basic information about your sourcing request
-											</CardDescription>
-										</CardHeader>
-										<CardContent className="space-y-4">
-											<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-												<FormField
-													control={form.control}
-													name="title"
-													render={({ field }) => (
-														<FormItem>
-															<FormLabel>RFQ Title *</FormLabel>
-															<FormControl>
-																<Input
-																	placeholder="e.g., Frozen Hilsa Fillets - Premium Grade"
-																	{...field}
-																/>
-															</FormControl>
-															<FormMessage />
-														</FormItem>
-													)}
+							<form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+								{/* RFQ Header */}
+								<Card>
+									<CardHeader>
+										<CardTitle>RFQ Details</CardTitle>
+										<CardDescription>
+											Basic information about your sourcing request
+										</CardDescription>
+									</CardHeader>
+									<CardContent className="space-y-4">
+										<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+											<div>
+												<label className="text-sm font-medium">
+													RFQ Title *
+												</label>
+												<Input
+													placeholder="e.g., Frozen Hilsa Fillets - Premium Grade"
+													{...register("title")}
+													className={errors.title ? "border-destructive" : ""}
 												/>
-												<FormField
-													control={form.control}
-													name="deadline"
-													render={({ field }) => (
-														<FormItem>
-															<FormLabel>Quotation Deadline *</FormLabel>
-															<FormControl>
-																<Input type="date" {...field} />
-															</FormControl>
-															<FormMessage />
-														</FormItem>
-													)}
-												/>
-											</div>
-											<FormField
-												control={form.control}
-												name="specifications"
-												render={({ field }) => (
-													<FormItem>
-														<FormLabel>Product Specifications *</FormLabel>
-														<FormControl>
-															<Textarea
-																placeholder="Describe product requirements, certifications, packaging, etc."
-																className="min-h-[100px]"
-																{...field}
-															/>
-														</FormControl>
-														<FormMessage />
-													</FormItem>
+												{errors.title && (
+													<p className="text-xs text-destructive mt-1">
+														{errors.title.message}
+													</p>
 												)}
-											/>
-										</CardContent>
-									</Card>
-
-									{/* Shipping & Terms */}
-									<Card>
-										<CardHeader>
-											<CardTitle>Shipping & Payment Terms</CardTitle>
-											<CardDescription>
-												Optional logistics and payment preferences
-											</CardDescription>
-										</CardHeader>
-										<CardContent className="space-y-4">
-											<div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-												<FormField
-													control={form.control}
-													name="shipDate"
-													render={({ field }) => (
-														<FormItem>
-															<FormLabel>Expected Ship Date</FormLabel>
-															<FormControl>
-																<Input type="date" {...field} />
-															</FormControl>
-														</FormItem>
-													)}
+											</div>
+											<div>
+												<label className="text-sm font-medium">
+													Quotation Deadline *
+												</label>
+												<Input
+													type="date"
+													{...register("deadline")}
+													className={
+														errors.deadline ? "border-destructive" : ""
+													}
 												/>
-												<FormField
-													control={form.control}
+												{errors.deadline && (
+													<p className="text-xs text-destructive mt-1">
+														{errors.deadline.message}
+													</p>
+												)}
+											</div>
+										</div>
+										<div>
+											<label className="text-sm font-medium">
+												Product Specifications *
+											</label>
+											<Textarea
+												placeholder="Describe product requirements, certifications, packaging, etc."
+												className={`min-h-[100px] ${
+													errors.specifications ? "border-destructive" : ""
+												}`}
+												{...register("specifications")}
+											/>
+											{errors.specifications && (
+												<p className="text-xs text-destructive mt-1">
+													{errors.specifications.message}
+												</p>
+											)}
+										</div>
+									</CardContent>
+								</Card>
+
+								{/* Shipping & Terms */}
+								<Card>
+									<CardHeader>
+										<CardTitle>Shipping & Payment Terms</CardTitle>
+										<CardDescription>
+											Optional logistics and payment preferences
+										</CardDescription>
+									</CardHeader>
+									<CardContent className="space-y-4">
+										<div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+											<div>
+												<label className="text-sm font-medium">
+													Expected Ship Date
+												</label>
+												<Input type="date" {...register("shipDate")} />
+											</div>
+											<div>
+												<label className="text-sm font-medium">Ship Via</label>
+												<Controller
+													control={control}
 													name="shipVia"
 													render={({ field }) => (
-														<FormItem>
-															<FormLabel>Ship Via</FormLabel>
-															<FormControl>
-																<Select
-																	onValueChange={field.onChange}
-																	defaultValue={field.value}
-																>
-																	<SelectTrigger>
-																		<SelectValue placeholder="Select method" />
-																	</SelectTrigger>
-																	<SelectContent>
-																		<SelectItem value="sea">
-																			Sea Freight
-																		</SelectItem>
-																		<SelectItem value="air">
-																			Air Freight
-																		</SelectItem>
-																		<SelectItem value="land">
-																			Land Transport
-																		</SelectItem>
-																	</SelectContent>
-																</Select>
-															</FormControl>
-														</FormItem>
-													)}
-												/>
-												<FormField
-													control={form.control}
-													name="fobPoint"
-													render={({ field }) => (
-														<FormItem>
-															<FormLabel>F.O.B. Point</FormLabel>
-															<FormControl>
-																<Input
-																	placeholder="e.g., Chittagong Port"
-																	{...field}
-																/>
-															</FormControl>
-														</FormItem>
+														<Select
+															onValueChange={field.onChange}
+															defaultValue={field.value}
+														>
+															<SelectTrigger>
+																<SelectValue placeholder="Select method" />
+															</SelectTrigger>
+															<SelectContent>
+																<SelectItem value="sea">Sea Freight</SelectItem>
+																<SelectItem value="air">Air Freight</SelectItem>
+																<SelectItem value="land">
+																	Land Transport
+																</SelectItem>
+															</SelectContent>
+														</Select>
 													)}
 												/>
 											</div>
-											<FormField
-												control={form.control}
+											<div>
+												<label className="text-sm font-medium">
+													F.O.B. Point
+												</label>
+												<Input
+													placeholder="e.g., Chittagong Port"
+													{...register("fobPoint")}
+												/>
+											</div>
+										</div>
+										<div>
+											<label className="text-sm font-medium">
+												Payment Terms
+											</label>
+											<Controller
+												control={control}
 												name="paymentTerms"
 												render={({ field }) => (
-													<FormItem>
-														<FormLabel>Payment Terms</FormLabel>
-														<FormControl>
-															<Select
-																onValueChange={field.onChange}
-																defaultValue={field.value}
-															>
-																<SelectTrigger>
-																	<SelectValue placeholder="Select terms" />
-																</SelectTrigger>
-																<SelectContent>
-																	<SelectItem value="net30">Net 30</SelectItem>
-																	<SelectItem value="net60">Net 60</SelectItem>
-																	<SelectItem value="lc">
-																		Letter of Credit
-																	</SelectItem>
-																	<SelectItem value="tt">
-																		Telegraphic Transfer
-																	</SelectItem>
-																</SelectContent>
-															</Select>
-														</FormControl>
-													</FormItem>
+													<Select
+														onValueChange={field.onChange}
+														defaultValue={field.value}
+													>
+														<SelectTrigger>
+															<SelectValue placeholder="Select terms" />
+														</SelectTrigger>
+														<SelectContent>
+															<SelectItem value="net30">Net 30</SelectItem>
+															<SelectItem value="net60">Net 60</SelectItem>
+															<SelectItem value="lc">
+																Letter of Credit
+															</SelectItem>
+															<SelectItem value="tt">
+																Telegraphic Transfer
+															</SelectItem>
+														</SelectContent>
+													</Select>
 												)}
 											/>
-										</CardContent>
-									</Card>
+										</div>
+									</CardContent>
+								</Card>
 
-									{/* Line Items Table - Invoice Style */}
-									<Card>
-										<CardHeader className="flex flex-row items-center justify-between">
-											<div>
-												<CardTitle>Line Items</CardTitle>
-												<CardDescription>
-													Add products with quantities and pricing
-												</CardDescription>
-											</div>
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												onClick={handleAddItem}
-											>
-												<Plus className="mr-2 h-4 w-4" /> Add Item
-											</Button>
-										</CardHeader>
-										<CardContent>
-											<div className="rounded-md border">
-												<Table>
-													<TableHeader>
-														<TableRow>
-															<TableHead className="w-[50px]">#</TableHead>
-															<TableHead>Description *</TableHead>
-															<TableHead className="w-[100px]">Qty *</TableHead>
-															<TableHead className="w-[100px]">
-																Unit *
-															</TableHead>
-															<TableHead className="w-[120px] text-right">
-																Unit Price *
-															</TableHead>
-															<TableHead className="w-[80px] text-center">
-																Tax
-															</TableHead>
-															<TableHead className="w-[120px] text-right">
-																Amount
-															</TableHead>
-															<TableHead className="w-[50px]"></TableHead>
-														</TableRow>
-													</TableHeader>
-													<TableBody>
-														{fields.map((field, index) => (
-															<TableRow key={field.id}>
-																<TableCell className="font-medium">
-																	{index + 1}
-																</TableCell>
-																<TableCell>
-																	<FormField
-																		control={form.control}
-																		name={`items.${index}.description`}
-																		render={({ field }) => (
-																			<FormItem>
-																				<FormControl>
-																					<Input
-																						placeholder="Product description"
-																						{...field}
-																					/>
-																				</FormControl>
-																				<FormMessage className="text-xs" />
-																			</FormItem>
-																		)}
-																	/>
-																</TableCell>
-																<TableCell>
-																	<FormField
-																		control={form.control}
-																		name={`items.${index}.quantity`}
-																		render={({ field }) => (
-																			<FormItem>
-																				<FormControl>
-																					<Input
-																						type="number"
-																						min="1"
-																						{...field}
-																						onChange={(e) =>
-																							field.onChange(
-																								parseFloat(e.target.value) || 0,
-																							)
-																						}
-																					/>
-																				</FormControl>
-																				<FormMessage className="text-xs" />
-																			</FormItem>
-																		)}
-																	/>
-																</TableCell>
-																<TableCell>
-																	<FormField
-																		control={form.control}
-																		name={`items.${index}.unit`}
-																		render={({ field }) => (
-																			<FormItem>
-																				<FormControl>
-																					<Select
-																						onValueChange={field.onChange}
-																						defaultValue={field.value}
-																					>
-																						<SelectTrigger>
-																							<SelectValue />
-																						</SelectTrigger>
-																						<SelectContent>
-																							<SelectItem value="pcs">
-																								pcs
-																							</SelectItem>
-																							<SelectItem value="kg">
-																								kg
-																							</SelectItem>
-																							<SelectItem value="lb">
-																								lb
-																							</SelectItem>
-																							<SelectItem value="box">
-																								box
-																							</SelectItem>
-																							<SelectItem value="carton">
-																								carton
-																							</SelectItem>
-																						</SelectContent>
-																					</Select>
-																				</FormControl>
-																			</FormItem>
-																		)}
-																	/>
-																</TableCell>
-																<TableCell className="text-right">
-																	<FormField
-																		control={form.control}
-																		name={`items.${index}.unitPrice`}
-																		render={({ field }) => (
-																			<FormItem>
-																				<FormControl>
-																					<Input
-																						type="number"
-																						step="0.01"
-																						min="0"
-																						className="text-right"
-																						{...field}
-																						onChange={(e) =>
-																							field.onChange(
-																								parseFloat(e.target.value) || 0,
-																							)
-																						}
-																					/>
-																				</FormControl>
-																				<FormMessage className="text-xs" />
-																			</FormItem>
-																		)}
-																	/>
-																</TableCell>
-																<TableCell className="text-center">
-																	<FormField
-																		control={form.control}
-																		name={`items.${index}.taxable`}
-																		render={({ field }) => (
-																			<FormItem className="flex items-center justify-center">
-																				<FormControl>
-																					<input
-																						type="checkbox"
-																						checked={field.value}
-																						onChange={field.onChange}
-																						className="h-4 w-4 rounded border-gray-300"
-																					/>
-																				</FormControl>
-																			</FormItem>
-																		)}
-																	/>
-																</TableCell>
-																<TableCell className="text-right font-medium">
-																	{formatCurrency(
-																		(form.getValues(
-																			`items.${index}.quantity`,
-																		) || 0) *
-																			(form.getValues(
-																				`items.${index}.unitPrice`,
-																			) || 0),
-																	)}
-																</TableCell>
-																<TableCell>
-																	<Button
-																		type="button"
-																		variant="ghost"
-																		size="icon"
-																		className="h-8 w-8 text-destructive"
-																		onClick={() => handleRemoveItem(index)}
-																	>
-																		<Trash2 className="h-4 w-4" />
-																	</Button>
-																</TableCell>
-															</TableRow>
-														))}
-													</TableBody>
-												</Table>
-											</div>
-										</CardContent>
-										<CardFooter className="flex justify-end">
-											<div className="w-full max-w-xs space-y-2">
-												<div className="flex justify-between text-sm">
-													<span className="text-muted-foreground">
-														Subtotal:
-													</span>
-													<span className="font-medium">
-														{formatCurrency(subtotal)}
-													</span>
-												</div>
-												<div className="flex justify-between text-sm">
-													<span className="text-muted-foreground">
-														Tax (15%):
-													</span>
-													<span className="font-medium">
-														{formatCurrency(tax)}
-													</span>
-												</div>
-												<div className="flex justify-between border-t pt-2 text-base font-bold">
-													<span>Total:</span>
-													<span className="text-primary">
-														{formatCurrency(total)}
-													</span>
-												</div>
-											</div>
-										</CardFooter>
-									</Card>
-
-									{/* Comments */}
-									<Card>
-										<CardHeader>
-											<CardTitle>Additional Comments</CardTitle>
+								{/* Line Items Table - Invoice Style */}
+								<Card>
+									<CardHeader className="flex flex-row items-center justify-between">
+										<div>
+											<CardTitle>Line Items</CardTitle>
 											<CardDescription>
-												Any special instructions or notes for suppliers
+												Add products with quantities and pricing
 											</CardDescription>
-										</CardHeader>
-										<CardContent>
-											<FormField
-												control={form.control}
-												name="comments"
-												render={({ field }) => (
-													<FormItem>
-														<FormControl>
-															<Textarea
-																placeholder="Enter any additional requirements, delivery instructions, or quality expectations..."
-																className="min-h-[120px]"
-																{...field}
-															/>
-														</FormControl>
-														<FormMessage />
-													</FormItem>
-												)}
-											/>
-										</CardContent>
-									</Card>
-
-									{/* Submit Actions */}
-									<div className="flex justify-end gap-2 px-4 lg:px-6 pb-6">
-										<Button variant="outline" onClick={() => router.back()}>
-											Cancel
+										</div>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											onClick={handleAddItem}
+										>
+											<Plus className="mr-2 h-4 w-4" /> Add Item
 										</Button>
-										<Button type="submit">Submit RFQ</Button>
-									</div>
-								</form>
-							</Form>
+									</CardHeader>
+									<CardContent>
+										<div className="rounded-md border">
+											<Table>
+												<TableHeader>
+													<TableRow>
+														<TableHead className="w-[50px]">#</TableHead>
+														<TableHead>Description *</TableHead>
+														<TableHead className="w-[100px]">Qty *</TableHead>
+														<TableHead className="w-[100px]">Unit *</TableHead>
+														<TableHead className="w-[120px] text-right">
+															Unit Price *
+														</TableHead>
+														<TableHead className="w-[80px] text-center">
+															Tax
+														</TableHead>
+														<TableHead className="w-[120px] text-right">
+															Amount
+														</TableHead>
+														<TableHead className="w-[50px]"></TableHead>
+													</TableRow>
+												</TableHeader>
+												<TableBody>
+													{fields.map((field, index) => (
+														<TableRow key={field.id}>
+															<TableCell className="font-medium">
+																{index + 1}
+															</TableCell>
+															<TableCell>
+																<Input
+																	placeholder="Product description"
+																	{...register(`items.${index}.description`)}
+																	className={
+																		errors.items?.[index]?.description
+																			? "border-destructive"
+																			: ""
+																	}
+																/>
+																{errors.items?.[index]?.description && (
+																	<p className="text-xs text-destructive mt-1">
+																		{errors.items[index].description?.message}
+																	</p>
+																)}
+															</TableCell>
+															<TableCell>
+																<Input
+																	type="number"
+																	min="1"
+																	{...register(`items.${index}.quantity`, {
+																		valueAsNumber: true,
+																	})}
+																	className={
+																		errors.items?.[index]?.quantity
+																			? "border-destructive"
+																			: ""
+																	}
+																/>
+																{errors.items?.[index]?.quantity && (
+																	<p className="text-xs text-destructive mt-1">
+																		{errors.items[index].quantity?.message}
+																	</p>
+																)}
+															</TableCell>
+															<TableCell>
+																<Controller
+																	control={control}
+																	name={`items.${index}.unit`}
+																	render={({ field }) => (
+																		<Select
+																			onValueChange={field.onChange}
+																			defaultValue={field.value}
+																		>
+																			<SelectTrigger>
+																				<SelectValue />
+																			</SelectTrigger>
+																			<SelectContent>
+																				<SelectItem value="pcs">pcs</SelectItem>
+																				<SelectItem value="kg">kg</SelectItem>
+																				<SelectItem value="lb">lb</SelectItem>
+																				<SelectItem value="box">box</SelectItem>
+																				<SelectItem value="carton">
+																					carton
+																				</SelectItem>
+																			</SelectContent>
+																		</Select>
+																	)}
+																/>
+															</TableCell>
+															<TableCell className="text-right">
+																<Input
+																	type="number"
+																	step="0.01"
+																	min="0"
+																	className={`text-right ${
+																		errors.items?.[index]?.unitPrice
+																			? "border-destructive"
+																			: ""
+																	}`}
+																	{...register(`items.${index}.unitPrice`, {
+																		valueAsNumber: true,
+																	})}
+																/>
+																{errors.items?.[index]?.unitPrice && (
+																	<p className="text-xs text-destructive mt-1">
+																		{errors.items[index].unitPrice?.message}
+																	</p>
+																)}
+															</TableCell>
+															<TableCell className="text-center">
+																<input
+																	type="checkbox"
+																	{...register(`items.${index}.taxable`)}
+																	className="h-4 w-4 rounded border-gray-300"
+																/>
+															</TableCell>
+															<TableCell className="text-right font-medium">
+																{formatCurrency(
+																	(getValues(`items.${index}.quantity`) || 0) *
+																		(getValues(`items.${index}.unitPrice`) ||
+																			0),
+																)}
+															</TableCell>
+															<TableCell>
+																<Button
+																	type="button"
+																	variant="ghost"
+																	size="icon"
+																	className="h-8 w-8 text-destructive"
+																	onClick={() => handleRemoveItem(index)}
+																>
+																	<Trash2 className="h-4 w-4" />
+																</Button>
+															</TableCell>
+														</TableRow>
+													))}
+												</TableBody>
+											</Table>
+										</div>
+									</CardContent>
+									<CardFooter className="flex justify-end">
+										<div className="w-full max-w-xs space-y-2">
+											<div className="flex justify-between text-sm">
+												<span className="text-muted-foreground">Subtotal:</span>
+												<span className="font-medium">
+													{formatCurrency(subtotal)}
+												</span>
+											</div>
+											<div className="flex justify-between text-sm">
+												<span className="text-muted-foreground">
+													Tax (15%):
+												</span>
+												<span className="font-medium">
+													{formatCurrency(tax)}
+												</span>
+											</div>
+											<div className="flex justify-between border-t pt-2 text-base font-bold">
+												<span>Total:</span>
+												<span className="text-primary">
+													{formatCurrency(total)}
+												</span>
+											</div>
+										</div>
+									</CardFooter>
+								</Card>
+
+								{/* Comments */}
+								<Card>
+									<CardHeader>
+										<CardTitle>Additional Comments</CardTitle>
+										<CardDescription>
+											Any special instructions or notes for suppliers
+										</CardDescription>
+									</CardHeader>
+									<CardContent>
+										<Textarea
+											placeholder="Enter any additional requirements, delivery instructions, or quality expectations..."
+											className="min-h-[120px]"
+											{...register("comments")}
+										/>
+									</CardContent>
+								</Card>
+
+								{/* Submit Actions */}
+								<div className="flex justify-end gap-2 px-4 lg:px-6 pb-6">
+									<Button variant="outline" onClick={() => router.back()}>
+										Cancel
+									</Button>
+									<Button type="submit">Submit RFQ</Button>
+								</div>
+							</form>
 						</div>
 					</div>
 				</div>
