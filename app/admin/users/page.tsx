@@ -1,22 +1,20 @@
+// app/supplier/network/page.tsx
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import {
 	Eye,
 	Pencil,
 	Trash2,
 	Search,
-	Filter,
-	ArrowUp,
-	ArrowDown,
 	MoreHorizontal,
 	CheckCircle,
 	Clock,
 	Plus,
-	Users,
 	Briefcase,
 	ShoppingBag,
+	Loader2,
 } from "lucide-react";
 
 import { AppSidebar, type SidebarNavItem } from "@/components/app-sidebar";
@@ -55,96 +53,32 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 // ─────────────────────────────────────────────────────────────
-// 🔹 TYPES & MOCK DATA
+// 🔹 TYPES (define based on your Go schema)
 // ─────────────────────────────────────────────────────────────
 
-type Supplier = {
-	id: string;
+export type Supplier = {
+	id: number;
 	company_name: string;
 	contact_info: string;
 	address: string;
 	compliance_docs_url: string;
 	is_verified: boolean;
-	rating?: number; // Optional to handle missing data
+	rating: number;
 	created_at: string;
 };
 
-type Buyer = {
-	id: string;
+export type Buyer = {
+	id: number;
 	company_name: string;
 	contact_info: string;
 	address: string;
-	total_orders: number;
-	total_spent?: number; // Optional to handle missing data
+	trade_license_url: string;
 	is_verified: boolean;
 	created_at: string;
 };
-
-const MOCK_SUPPLIERS: Supplier[] = [
-	{
-		id: "s-1",
-		company_name: "OceanFresh Exports Ltd.",
-		contact_info: "contact@oceanfresh.bd | +8801712345678",
-		address: "Plot 45, Karnaphuli EPZ, Chittagong, Bangladesh",
-		compliance_docs_url: "https://storage.example.com/docs/oceanfresh-cert.pdf",
-		is_verified: true,
-		rating: 9.25,
-		created_at: "2026-03-15T08:30:00Z",
-	},
-	{
-		id: "s-2",
-		company_name: "Delta Seafood Processors",
-		contact_info: "info@deltaseafood.com",
-		address: "Sector 7, Uttara, Dhaka, Bangladesh",
-		compliance_docs_url: "",
-		is_verified: false,
-		rating: 6.8,
-		created_at: "2026-05-22T11:15:00Z",
-	},
-	{
-		id: "s-3",
-		company_name: "Bengal Fish Traders Co.",
-		contact_info: "+8801887654321",
-		address: "Sadarghat Road, Cox's Bazar, Bangladesh",
-		compliance_docs_url: "https://drive.google.com/file/d/abc123",
-		is_verified: true,
-		// rating intentionally omitted to test crash fix
-		created_at: "2026-01-10T09:00:00Z",
-	},
-];
-
-const MOCK_BUYERS: Buyer[] = [
-	{
-		id: "b-1",
-		company_name: "Global Retail Corp",
-		contact_info: "procurement@globalretail.com",
-		address: "123 Market St, New York, USA",
-		total_orders: 142,
-		total_spent: 450000.5,
-		is_verified: true,
-		created_at: "2025-11-10T09:00:00Z",
-	},
-	{
-		id: "b-2",
-		company_name: "Nordic Foods AB",
-		contact_info: "+46 8 123 4567",
-		address: "Stockholm, Sweden",
-		total_orders: 12,
-		// total_spent intentionally omitted to test crash fix
-		is_verified: false,
-		created_at: "2026-05-01T14:20:00Z",
-	},
-];
 
 // ─────────────────────────────────────────────────────────────
 // 🔹 SIDEBAR MENU
@@ -152,18 +86,18 @@ const MOCK_BUYERS: Buyer[] = [
 
 const SUPPLIER_MENU: SidebarNavItem[] = [
 	{ title: "Dashboard", url: "/dashboard", icon: "layout-dashboard" },
-	{ title: "RFQs", url: "/dashboard/suppliers/profile", icon: "user" },
+	{ title: "RFQs", url: "/dashboard/suppliers/rfqs", icon: "file-text" },
 	{
 		title: "Quotations",
-		url: "/dashboard/suppliers/products",
-		icon: "package",
+		url: "/dashboard/suppliers/quotations",
+		icon: "handshake",
 	},
-	{ title: "Users", url: "/dashboard/network", icon: "users", active: true },
 	{
 		title: "Orders",
 		url: "/dashboard/suppliers/orders",
 		icon: "shopping-cart",
 	},
+	{ title: "Users", url: "/dashboard/network", icon: "users", active: true },
 	{ title: "Settings", url: "/dashboard/suppliers/settings", icon: "settings" },
 ];
 
@@ -177,11 +111,6 @@ const formatDate = (isoString: string) =>
 		month: "short",
 		day: "numeric",
 	});
-
-const formatCurrency = (amount: number) =>
-	new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
-		amount ?? 0,
-	);
 
 // ─────────────────────────────────────────────────────────────
 // 🔹 UNIFIED DETAIL MODAL
@@ -197,8 +126,8 @@ function DetailModal({
 	entity: Supplier | Buyer | null;
 	type: "supplier" | "buyer";
 	onClose: () => void;
-	onEdit: (id: string) => void;
-	onDelete: (id: string) => void;
+	onEdit: (id: number) => void;
+	onDelete: (id: number) => void;
 }) {
 	if (!entity) return null;
 
@@ -241,12 +170,14 @@ function DetailModal({
 						</div>
 						<div>
 							<label className="text-xs font-medium text-muted-foreground">
-								{isSupplier ? "Rating" : "Total Spent"}
+								{isSupplier ? "Rating" : "Status"}
 							</label>
 							<p className="text-sm font-medium">
 								{isSupplier
 									? `${((entity as Supplier).rating ?? 0).toFixed(2)} / 10.00`
-									: formatCurrency((entity as Buyer).total_spent)}
+									: isVerified
+										? "Verified"
+										: "Pending"}
 							</p>
 						</div>
 					</div>
@@ -281,14 +212,19 @@ function DetailModal({
 						</div>
 					)}
 
-					{!isSupplier && (
+					{!isSupplier && (entity as Buyer).trade_license_url && (
 						<div>
 							<label className="text-xs font-medium text-muted-foreground">
-								Total Orders
+								Trade License
 							</label>
-							<p className="text-sm font-medium">
-								{(entity as Buyer).total_orders} orders
-							</p>
+							<a
+								href={(entity as Buyer).trade_license_url}
+								target="_blank"
+								rel="noopener noreferrer"
+								className="text-sm text-primary hover:underline break-all"
+							>
+								{(entity as Buyer).trade_license_url}
+							</a>
 						</div>
 					)}
 
@@ -321,71 +257,57 @@ function DetailModal({
 }
 
 // ─────────────────────────────────────────────────────────────
-// 🔹 REUSABLE DATA TABLE COMPONENT
+// 🔹 SIMPLE DATA TABLE COMPONENT
 // ─────────────────────────────────────────────────────────────
 
-function DataTable({
+function DataTable<
+	T extends { id: number; company_name: string; is_verified: boolean },
+>({
 	data,
 	type,
-	sortConfig,
-	handleSort,
-	renderSortIcon,
 	handleView,
+	isLoading,
 }: {
-	data: any[];
+	data: T[];
 	type: "supplier" | "buyer";
-	sortConfig: { key: string; direction: "asc" | "desc" } | null;
-	handleSort: (key: string) => void;
-	renderSortIcon: (key: string) => React.ReactNode;
-	handleView: (entity: any) => void;
+	handleView: (entity: T) => void;
+	isLoading: boolean;
 }) {
+	if (isLoading) {
+		return (
+			<Card>
+				<CardContent className="py-12 flex justify-center">
+					<Loader2 className="h-8 w-8 animate-spin text-primary" />
+				</CardContent>
+			</Card>
+		);
+	}
+
 	return (
 		<Card>
 			<CardHeader className="pb-3">
 				<CardTitle className="capitalize">{type} List</CardTitle>
-				<CardDescription>{data.length} records shown</CardDescription>
+				<CardDescription>{data.length} records</CardDescription>
 			</CardHeader>
 			<CardContent>
 				<div className="rounded-md border">
 					<Table>
 						<TableHeader>
 							<TableRow>
-								<TableHead
-									className="cursor-pointer select-none"
-									onClick={() => handleSort("company_name")}
-								>
-									<div className="flex items-center">
-										Company {renderSortIcon("company_name")}
-									</div>
-								</TableHead>
+								<TableHead>Company</TableHead>
 								<TableHead>Contact</TableHead>
 								<TableHead>Location</TableHead>
 								{type === "supplier" ? (
-									<TableHead
-										className="cursor-pointer select-none text-right"
-										onClick={() => handleSort("rating")}
-									>
-										<div className="flex items-center justify-end">
-											Rating {renderSortIcon("rating")}
-										</div>
-									</TableHead>
+									<TableHead className="text-right">Rating</TableHead>
 								) : (
-									<TableHead
-										className="cursor-pointer select-none text-right"
-										onClick={() => handleSort("total_spent")}
-									>
-										<div className="flex items-center justify-end">
-											Total Spent {renderSortIcon("total_spent")}
-										</div>
-									</TableHead>
+									<TableHead>Status</TableHead>
 								)}
-								<TableHead>Status</TableHead>
 								<TableHead className="text-right">Actions</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
 							{data.length > 0 ? (
-								data.map((item) => (
+								data.map((item: any) => (
 									<TableRow
 										key={item.id}
 										className="cursor-pointer hover:bg-muted/50"
@@ -405,24 +327,25 @@ function DataTable({
 										<TableCell className="text-muted-foreground text-sm max-w-[200px] truncate">
 											{item.address?.split(",")[0] || "—"}
 										</TableCell>
-										<TableCell className="text-right font-medium">
-											{type === "supplier"
-												? (item.rating?.toFixed(2) ?? "0.00")
-												: formatCurrency(item.total_spent)}
-										</TableCell>
-										<TableCell>
-											<Badge
-												variant={item.is_verified ? "default" : "secondary"}
-												className="text-xs"
-											>
-												{item.is_verified ? (
-													<CheckCircle className="mr-1 h-3 w-3" />
-												) : (
-													<Clock className="mr-1 h-3 w-3" />
-												)}
-												{item.is_verified ? "Verified" : "Pending"}
-											</Badge>
-										</TableCell>
+										{type === "supplier" ? (
+											<TableCell className="text-right font-medium">
+												{(item.rating ?? 0).toFixed(2)}
+											</TableCell>
+										) : (
+											<TableCell>
+												<Badge
+													variant={item.is_verified ? "default" : "secondary"}
+													className="text-xs"
+												>
+													{item.is_verified ? (
+														<CheckCircle className="mr-1 h-3 w-3" />
+													) : (
+														<Clock className="mr-1 h-3 w-3" />
+													)}
+													{item.is_verified ? "Verified" : "Pending"}
+												</Badge>
+											</TableCell>
+										)}
 										<TableCell className="text-right">
 											<DropdownMenu>
 												<DropdownMenuTrigger
@@ -448,7 +371,8 @@ function DataTable({
 													</DropdownMenuItem>
 													<DropdownMenuItem
 														onClick={(e) => {
-															e.stopPropagation(); /* handleEdit */
+															e.stopPropagation();
+															/* handleEdit */
 														}}
 													>
 														<Pencil className="mr-2 h-4 w-4" /> Edit
@@ -457,7 +381,8 @@ function DataTable({
 													<DropdownMenuItem
 														variant="destructive"
 														onClick={(e) => {
-															e.stopPropagation(); /* handleDelete */
+															e.stopPropagation();
+															/* handleDelete */
 														}}
 													>
 														<Trash2 className="mr-2 h-4 w-4" /> Delete
@@ -470,10 +395,10 @@ function DataTable({
 							) : (
 								<TableRow>
 									<TableCell
-										colSpan={6}
+										colSpan={5}
 										className="h-24 text-center text-muted-foreground"
 									>
-										No {type} found matching your filters.
+										No {type} found.
 									</TableCell>
 								</TableRow>
 							)}
@@ -493,88 +418,29 @@ export default function NetworkPage() {
 	const [activeTab, setActiveTab] = useState<"suppliers" | "buyers">(
 		"suppliers",
 	);
-
-	// Separate states for independent filtering/sorting per tab
-	const [suppliers, setSuppliers] = useState<Supplier[]>(MOCK_SUPPLIERS);
-	const [buyers, setBuyers] = useState<Buyer[]>(MOCK_BUYERS);
-
 	const [searchQuery, setSearchQuery] = useState("");
-	const [filterVerified, setFilterVerified] = useState<
-		"all" | "verified" | "pending"
-	>("all");
-	const [sortConfig, setSortConfig] = useState<{
-		key: string;
-		direction: "asc" | "desc";
-	} | null>(null);
 	const [selectedEntity, setSelectedEntity] = useState<Supplier | Buyer | null>(
 		null,
 	);
 
-	// Get current data based on active tab
-	const currentData = activeTab === "suppliers" ? suppliers : buyers;
-	const setCurrentData = activeTab === "suppliers" ? setSuppliers : setBuyers;
-
-	// 🔹 Filter & Sort Logic
-	const filteredAndSortedData = useMemo(() => {
-		let result = [...currentData];
-
-		if (searchQuery) {
-			const query = searchQuery.toLowerCase();
-			result = result.filter(
-				(item) =>
-					item.company_name?.toLowerCase().includes(query) ||
-					item.contact_info?.toLowerCase().includes(query) ||
-					item.address?.toLowerCase().includes(query),
-			);
-		}
-
-		if (filterVerified === "verified") {
-			result = result.filter((item) => item.is_verified);
-		} else if (filterVerified === "pending") {
-			result = result.filter((item) => !item.is_verified);
-		}
-
-		if (sortConfig) {
-			result.sort((a: any, b: any) => {
-				const aVal = a[sortConfig.key];
-				const bVal = b[sortConfig.key];
-				if (aVal == null) return 1;
-				if (bVal == null) return -1;
-				if (aVal < bVal) return sortConfig.direction === "asc" ? -1 : 1;
-				if (aVal > bVal) return sortConfig.direction === "asc" ? 1 : -1;
-				return 0;
-			});
-		}
-
-		return result;
-	}, [currentData, searchQuery, filterVerified, sortConfig]);
+	// 🔹 Get current data based on active tab (replace with your fetched data)
+	const currentData: (Supplier | Buyer)[] = []; // Replace with your state
+	const currentLoading = false; // Replace with your loading state
 
 	// 🔹 Handlers
-	const handleSort = (key: string) => {
-		setSortConfig((prev) => {
-			if (prev?.key === key && prev.direction === "asc")
-				return { key, direction: "desc" };
-			return { key, direction: "asc" };
-		});
-	};
-
 	const handleView = (entity: Supplier | Buyer) => setSelectedEntity(entity);
 
-	const handleEdit = (id: string) => {
-		toast.info(
-			`Edit ${activeTab === "suppliers" ? "supplier" : "buyer"}: ${id}`,
-			{ description: "Navigate to edit form (demo)" },
-		);
+	const handleEdit = (id: number) => {
+		toast.info(`Edit ${activeTab}: ${id}`, {
+			description: "Navigate to edit form",
+		});
 		setSelectedEntity(null);
 	};
 
-	const handleDelete = (id: string) => {
-		toast.loading(
-			`Deleting ${activeTab === "suppliers" ? "supplier" : "buyer"}...`,
-			{ id: "delete-entity" },
-		);
+	const handleDelete = (id: number) => {
+		toast.loading(`Deleting record...`, { id: "delete-entity" });
+		// TODO: Add your delete logic here
 		setTimeout(() => {
-			setCurrentData((prev: any) => prev.filter((item: any) => item.id !== id));
 			toast.success("Record deleted", { id: "delete-entity" });
 			setSelectedEntity(null);
 		}, 600);
@@ -583,26 +449,20 @@ export default function NetworkPage() {
 	const handleAdd = () => {
 		const target = activeTab === "suppliers" ? "supplier" : "buyer";
 		toast.info(`Navigate to /dashboard/${target}s/new`, {
-			description: `Add new ${target} form (demo)`,
+			description: `Add new ${target} form`,
 		});
 	};
 
-	const renderSortIcon = (key: string) => {
-		if (sortConfig?.key !== key)
-			return <ArrowDown className="ml-1 h-3 w-3 opacity-50" />;
-		return sortConfig.direction === "asc" ? (
-			<ArrowUp className="ml-1 h-3 w-3" />
-		) : (
-			<ArrowDown className="ml-1 h-3 w-3" />
-		);
-	};
-
-	// Reset filters when switching tabs
+	// Reset search when switching tabs
 	const handleTabChange = (value: string) => {
 		setActiveTab(value as "suppliers" | "buyers");
 		setSearchQuery("");
-		setFilterVerified("all");
-		setSortConfig(null);
+	};
+
+	// Handle search input change (add your filtering logic here)
+	const handleSearchChange = (value: string) => {
+		setSearchQuery(value);
+		// TODO: Add your search/filter logic here
 	};
 
 	return (
@@ -652,60 +512,36 @@ export default function NetworkPage() {
 										</TabsTrigger>
 									</TabsList>
 
-									{/* Shared Search & Filters (Works for both tabs) */}
-									<div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-										<div className="relative flex-1">
+									{/* Simple Search */}
+									<div className="mt-4">
+										<div className="relative">
 											<Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
 											<Input
 												placeholder={`Search ${activeTab}...`}
 												className="pl-9"
 												value={searchQuery}
-												onChange={(e) => setSearchQuery(e.target.value)}
+												onChange={(e) => handleSearchChange(e.target.value)}
 											/>
-										</div>
-										<div className="flex items-center gap-2">
-											<Filter className="h-4 w-4 text-muted-foreground" />
-											<Select
-												value={filterVerified}
-												onValueChange={(v: any) => setFilterVerified(v)}
-											>
-												<SelectTrigger className="w-[140px]">
-													<SelectValue placeholder="Filter" />
-												</SelectTrigger>
-												<SelectContent>
-													<SelectItem value="all">All Records</SelectItem>
-													<SelectItem value="verified">
-														Verified Only
-													</SelectItem>
-													<SelectItem value="pending">
-														Pending Review
-													</SelectItem>
-												</SelectContent>
-											</Select>
 										</div>
 									</div>
 
-									{/* Suppliers Table Content */}
+									{/* Suppliers Table */}
 									<TabsContent value="suppliers" className="mt-0">
 										<DataTable
-											data={filteredAndSortedData as Supplier[]}
+											data={currentData as Supplier[]}
 											type="supplier"
-											sortConfig={sortConfig}
-											handleSort={handleSort}
-											renderSortIcon={renderSortIcon}
 											handleView={handleView}
+											isLoading={currentLoading}
 										/>
 									</TabsContent>
 
-									{/* Buyers Table Content */}
+									{/* Buyers Table */}
 									<TabsContent value="buyers" className="mt-0">
 										<DataTable
-											data={filteredAndSortedData as Buyer[]}
+											data={currentData as Buyer[]}
 											type="buyer"
-											sortConfig={sortConfig}
-											handleSort={handleSort}
-											renderSortIcon={renderSortIcon}
 											handleView={handleView}
+											isLoading={currentLoading}
 										/>
 									</TabsContent>
 								</Tabs>
@@ -716,9 +552,9 @@ export default function NetworkPage() {
 								<Card className="bg-muted/30 border-dashed">
 									<CardContent className="py-3">
 										<p className="text-xs text-muted-foreground">
-											💡 <strong>Demo Mode:</strong> Toggle between tabs to see
-											different datasets. Click any row to view details. Replace
-											mock data with Go API fetches when ready.
+											💡 <strong>Ready for your data fetching logic:</strong>{" "}
+											Add your Axios/TanStack Query code to fetch suppliers and
+											buyers.
 										</p>
 									</CardContent>
 								</Card>

@@ -400,243 +400,238 @@ export default function RFQListPage() {
 	};
 
 	return (
-		<SidebarProvider
-			style={
-				{
-					"--sidebar-width": "calc(var(--spacing) * 72)",
-					"--header-height": "calc(var(--spacing) * 12)",
-				} as React.CSSProperties
-			}
-		>
-			<AppSidebar variant="inset" items={BUYER_MENU} userRole="buyer" />
-			<SidebarInset>
-				<SiteHeader />
-				<div className="flex flex-1 flex-col">
-					<div className="@container/main flex flex-1 flex-col gap-2">
-						<div className="flex flex-col gap-4 py-4 md:gap-6 md:py-6">
-							{/* Header */}
-							<div className="flex flex-col gap-4 px-4 lg:px-6">
-								<div className="flex items-center justify-between">
-									<div>
-										<h1 className="text-2xl font-bold tracking-tight">
-											My RFQs
-										</h1>
-										<p className="text-muted-foreground">
-											Manage your requests for quotation
-										</p>
-									</div>
-									<Button onClick={handleAdd}>
-										<Plus className="mr-2 h-4 w-4" />
-										Create RFQ
-									</Button>
+		// <SidebarProvider
+		// 	style={
+		// 		{
+		// 			"--sidebar-width": "calc(var(--spacing) * 72)",
+		// 			"--header-height": "calc(var(--spacing) * 12)",
+		// 		} as React.CSSProperties
+		// 	}
+		// >
+		// 	<AppSidebar variant="inset" items={BUYER_MENU} userRole="buyer" />
+		<SidebarInset>
+			<SiteHeader />
+			<div className="flex flex-1 flex-col">
+				<div className="@container/main flex flex-1 flex-col gap-2">
+					<div className="flex flex-col gap-4 py-4 md:gap-6 md:py-6">
+						{/* Header */}
+						<div className="flex flex-col gap-4 px-4 lg:px-6">
+							<div className="flex items-center justify-between">
+								<div>
+									<h1 className="text-2xl font-bold tracking-tight">My RFQs</h1>
+									<p className="text-muted-foreground">
+										Manage your requests for quotation
+									</p>
 								</div>
+								<Button onClick={handleAdd}>
+									<Plus className="mr-2 h-4 w-4" />
+									Create RFQ
+								</Button>
+							</div>
 
-								{/* Search & Filters */}
-								<div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-									<div className="relative flex-1">
-										<Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-										<Input
-											placeholder="Search RFQs..."
-											className="pl-9"
-											value={searchQuery}
-											onChange={(e) => setSearchQuery(e.target.value)}
-										/>
-									</div>
-									<div className="flex items-center gap-2">
-										<Filter className="h-4 w-4 text-muted-foreground" />
-										<Select
-											value={filterStatus}
-											onValueChange={(v: any) => setFilterStatus(v)}
-										>
-											<SelectTrigger className="w-[140px]">
-												<SelectValue placeholder="Filter by status" />
-											</SelectTrigger>
-											<SelectContent>
-												<SelectItem value="all">All RFQs</SelectItem>
-												<SelectItem value="draft">Draft</SelectItem>
-												<SelectItem value="open">Open</SelectItem>
-												<SelectItem value="closed">Closed</SelectItem>
-												<SelectItem value="converted">Converted</SelectItem>
-												<SelectItem value="cancelled">Cancelled</SelectItem>
-											</SelectContent>
-										</Select>
-									</div>
+							{/* Search & Filters */}
+							<div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+								<div className="relative flex-1">
+									<Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+									<Input
+										placeholder="Search RFQs..."
+										className="pl-9"
+										value={searchQuery}
+										onChange={(e) => setSearchQuery(e.target.value)}
+									/>
 								</div>
+								<div className="flex items-center gap-2">
+									<Filter className="h-4 w-4 text-muted-foreground" />
+									<Select
+										value={filterStatus}
+										onValueChange={(v: any) => setFilterStatus(v)}
+									>
+										<SelectTrigger className="w-[140px]">
+											<SelectValue placeholder="Filter by status" />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectItem value="all">All RFQs</SelectItem>
+											<SelectItem value="draft">Draft</SelectItem>
+											<SelectItem value="open">Open</SelectItem>
+											<SelectItem value="closed">Closed</SelectItem>
+											<SelectItem value="converted">Converted</SelectItem>
+											<SelectItem value="cancelled">Cancelled</SelectItem>
+										</SelectContent>
+									</Select>
+								</div>
+							</div>
 
-								{/* Data Table */}
-								<Card>
-									<CardHeader className="pb-3">
-										<CardTitle>RFQ List</CardTitle>
-										<CardDescription>
-											{filteredAndSortedRFQs.length} records shown
-										</CardDescription>
-									</CardHeader>
-									<CardContent>
-										<div className="rounded-md border">
-											<Table>
-												<TableHeader>
-													<TableRow>
-														<TableHead
-															className="cursor-pointer select-none"
-															onClick={() => handleSort("rfq_number")}
+							{/* Data Table */}
+							<Card>
+								<CardHeader className="pb-3">
+									<CardTitle>RFQ List</CardTitle>
+									<CardDescription>
+										{filteredAndSortedRFQs.length} records shown
+									</CardDescription>
+								</CardHeader>
+								<CardContent>
+									<div className="rounded-md border">
+										<Table>
+											<TableHeader>
+												<TableRow>
+													<TableHead
+														className="cursor-pointer select-none"
+														onClick={() => handleSort("rfq_number")}
+													>
+														<div className="flex items-center">
+															RFQ # {renderSortIcon("rfq_number")}
+														</div>
+													</TableHead>
+													<TableHead
+														className="cursor-pointer select-none"
+														onClick={() => handleSort("title")}
+													>
+														<div className="flex items-center">
+															Title {renderSortIcon("title")}
+														</div>
+													</TableHead>
+													<TableHead
+														className="cursor-pointer select-none"
+														onClick={() => handleSort("deadline")}
+													>
+														<div className="flex items-center">
+															Deadline {renderSortIcon("deadline")}
+														</div>
+													</TableHead>
+													<TableHead
+														className="cursor-pointer select-none text-right"
+														onClick={() => handleSort("total_value")}
+													>
+														<div className="flex items-center justify-end">
+															Value {renderSortIcon("total_value")}
+														</div>
+													</TableHead>
+													<TableHead
+														className="cursor-pointer select-none"
+														onClick={() => handleSort("status")}
+													>
+														<div className="flex items-center">
+															Status {renderSortIcon("status")}
+														</div>
+													</TableHead>
+													<TableHead className="text-right">Actions</TableHead>
+												</TableRow>
+											</TableHeader>
+											<TableBody>
+												{filteredAndSortedRFQs.length > 0 ? (
+													filteredAndSortedRFQs.map((rfq) => (
+														<TableRow
+															key={rfq.id}
+															className="cursor-pointer hover:bg-muted/50"
+															onClick={() => handleView(rfq)}
 														>
-															<div className="flex items-center">
-																RFQ # {renderSortIcon("rfq_number")}
-															</div>
-														</TableHead>
-														<TableHead
-															className="cursor-pointer select-none"
-															onClick={() => handleSort("title")}
-														>
-															<div className="flex items-center">
-																Title {renderSortIcon("title")}
-															</div>
-														</TableHead>
-														<TableHead
-															className="cursor-pointer select-none"
-															onClick={() => handleSort("deadline")}
-														>
-															<div className="flex items-center">
-																Deadline {renderSortIcon("deadline")}
-															</div>
-														</TableHead>
-														<TableHead
-															className="cursor-pointer select-none text-right"
-															onClick={() => handleSort("total_value")}
-														>
-															<div className="flex items-center justify-end">
-																Value {renderSortIcon("total_value")}
-															</div>
-														</TableHead>
-														<TableHead
-															className="cursor-pointer select-none"
-															onClick={() => handleSort("status")}
-														>
-															<div className="flex items-center">
-																Status {renderSortIcon("status")}
-															</div>
-														</TableHead>
-														<TableHead className="text-right">
-															Actions
-														</TableHead>
-													</TableRow>
-												</TableHeader>
-												<TableBody>
-													{filteredAndSortedRFQs.length > 0 ? (
-														filteredAndSortedRFQs.map((rfq) => (
-															<TableRow
-																key={rfq.id}
-																className="cursor-pointer hover:bg-muted/50"
-																onClick={() => handleView(rfq)}
-															>
-																<TableCell className="font-mono text-sm">
-																	{rfq.rfq_number}
-																</TableCell>
-																<TableCell className="max-w-[250px] truncate">
-																	{rfq.title}
-																</TableCell>
-																<TableCell className="text-muted-foreground">
-																	{formatDate(rfq.deadline)}
-																</TableCell>
-																<TableCell className="text-right font-medium">
-																	{rfq.total_value
-																		? formatCurrency(rfq.total_value)
-																		: "—"}
-																</TableCell>
-																<TableCell>
-																	{getStatusBadge(rfq.status)}
-																</TableCell>
-																<TableCell className="text-right">
-																	<DropdownMenu>
-																		<DropdownMenuTrigger
-																			asChild
-																			onClick={(e) => e.stopPropagation()}
+															<TableCell className="font-mono text-sm">
+																{rfq.rfq_number}
+															</TableCell>
+															<TableCell className="max-w-[250px] truncate">
+																{rfq.title}
+															</TableCell>
+															<TableCell className="text-muted-foreground">
+																{formatDate(rfq.deadline)}
+															</TableCell>
+															<TableCell className="text-right font-medium">
+																{rfq.total_value
+																	? formatCurrency(rfq.total_value)
+																	: "—"}
+															</TableCell>
+															<TableCell>
+																{getStatusBadge(rfq.status)}
+															</TableCell>
+															<TableCell className="text-right">
+																<DropdownMenu>
+																	<DropdownMenuTrigger
+																		asChild
+																		onClick={(e) => e.stopPropagation()}
+																	>
+																		<Button
+																			variant="ghost"
+																			size="icon"
+																			className="h-8 w-8"
 																		>
-																			<Button
-																				variant="ghost"
-																				size="icon"
-																				className="h-8 w-8"
-																			>
-																				<MoreHorizontal className="h-4 w-4" />
-																			</Button>
-																		</DropdownMenuTrigger>
-																		<DropdownMenuContent align="end">
+																			<MoreHorizontal className="h-4 w-4" />
+																		</Button>
+																	</DropdownMenuTrigger>
+																	<DropdownMenuContent align="end">
+																		<DropdownMenuItem
+																			onClick={(e) => {
+																				e.stopPropagation();
+																				handleView(rfq);
+																			}}
+																		>
+																			<Eye className="mr-2 h-4 w-4" /> View
+																			Details
+																		</DropdownMenuItem>
+																		{rfq.status === "draft" && (
 																			<DropdownMenuItem
 																				onClick={(e) => {
 																					e.stopPropagation();
-																					handleView(rfq);
+																					handleEdit(rfq.id);
 																				}}
 																			>
-																				<Eye className="mr-2 h-4 w-4" /> View
-																				Details
+																				<Pencil className="mr-2 h-4 w-4" /> Edit
+																				RFQ
 																			</DropdownMenuItem>
-																			{rfq.status === "draft" && (
-																				<DropdownMenuItem
-																					onClick={(e) => {
-																						e.stopPropagation();
-																						handleEdit(rfq.id);
-																					}}
-																				>
-																					<Pencil className="mr-2 h-4 w-4" />{" "}
-																					Edit RFQ
-																				</DropdownMenuItem>
-																			)}
-																			<DropdownMenuSeparator />
-																			<DropdownMenuItem
-																				variant="destructive"
-																				onClick={(e) => {
-																					e.stopPropagation();
-																					handleDelete(rfq.id);
-																				}}
-																			>
-																				<Trash2 className="mr-2 h-4 w-4" />{" "}
-																				Delete
-																			</DropdownMenuItem>
-																		</DropdownMenuContent>
-																	</DropdownMenu>
-																</TableCell>
-															</TableRow>
-														))
-													) : (
-														<TableRow>
-															<TableCell
-																colSpan={6}
-																className="h-24 text-center text-muted-foreground"
-															>
-																No RFQs found matching your filters.
+																		)}
+																		<DropdownMenuSeparator />
+																		<DropdownMenuItem
+																			variant="destructive"
+																			onClick={(e) => {
+																				e.stopPropagation();
+																				handleDelete(rfq.id);
+																			}}
+																		>
+																			<Trash2 className="mr-2 h-4 w-4" /> Delete
+																		</DropdownMenuItem>
+																	</DropdownMenuContent>
+																</DropdownMenu>
 															</TableCell>
 														</TableRow>
-													)}
-												</TableBody>
-											</Table>
-										</div>
-									</CardContent>
-								</Card>
-							</div>
+													))
+												) : (
+													<TableRow>
+														<TableCell
+															colSpan={6}
+															className="h-24 text-center text-muted-foreground"
+														>
+															No RFQs found matching your filters.
+														</TableCell>
+													</TableRow>
+												)}
+											</TableBody>
+										</Table>
+									</div>
+								</CardContent>
+							</Card>
+						</div>
 
-							{/* Demo Info */}
-							<div className="px-4 lg:px-6">
-								<Card className="bg-muted/30 border-dashed">
-									<CardContent className="py-3">
-										<p className="text-xs text-muted-foreground">
-											💡 <strong>Demo Mode:</strong> Click any row to view RFQ
-											details. Replace mock data with Go API fetches when ready.
-										</p>
-									</CardContent>
-								</Card>
-							</div>
+						{/* Demo Info */}
+						<div className="px-4 lg:px-6">
+							<Card className="bg-muted/30 border-dashed">
+								<CardContent className="py-3">
+									<p className="text-xs text-muted-foreground">
+										💡 <strong>Demo Mode:</strong> Click any row to view RFQ
+										details. Replace mock data with Go API fetches when ready.
+									</p>
+								</CardContent>
+							</Card>
 						</div>
 					</div>
 				</div>
-			</SidebarInset>
+			</div>
+		</SidebarInset>
 
-			{/* Detail Modal */}
-			<RFQDetailModal
-				rfq={selectedRFQ}
-				onClose={() => setSelectedRFQ(null)}
-				onEdit={handleEdit}
-				onDelete={handleDelete}
-			/>
-		</SidebarProvider>
+		// 	{/* Detail Modal */}
+		// 	<RFQDetailModal
+		// 		rfq={selectedRFQ}
+		// 		onClose={() => setSelectedRFQ(null)}
+		// 		onEdit={handleEdit}
+		// 		onDelete={handleDelete}
+		// 	/>
+		// </SidebarProvider>
 	);
 }
