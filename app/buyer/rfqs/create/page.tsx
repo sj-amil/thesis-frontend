@@ -1,3 +1,4 @@
+// app/buyer/rfqs/new/page.tsx
 "use client";
 
 import { useState, useEffect } from "react";
@@ -6,7 +7,8 @@ import { toast } from "sonner";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import * as z from "zod";
-import { ArrowLeft, Plus, Trash2, FileText, Info } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Plus, Trash2, FileText, Info, Loader2 } from "lucide-react";
 
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
@@ -46,22 +48,20 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 
+// 🔹 Import API client
+import { apiClient } from "@/lib/api";
+
 // ─────────────────────────────────────────────────────────────
-// 🔹 TYPES & VALIDATION SCHEMA (Mapped to Go RFQ struct)
+// 🔹 TYPES & VALIDATION SCHEMA
 // ─────────────────────────────────────────────────────────────
 
-// RFQItem schema - matches Go RFQItem struct (no unit_price, amount calculated server-side)
 const rfqItemSchema = z.object({
 	description: z.string().min(1, "Description is required"),
 	quantity: z.number().min(0.01, "Quantity must be greater than 0"),
 	taxable: z.boolean().default(false),
-	// Note: 'unit' and 'unitPrice' are NOT in your Go schema
-	// Instruct users to include unit in description: "500 kg", "200 pcs"
 });
 
-// RFQ schema - matches Go RFQ struct fields
 const rfqSchema = z.object({
-	// Buyer info is pulled from auth context, not form
 	specialInstructions: z.string().min(1, "Product specifications are required"),
 	quoteValidUntil: z.string().min(1, "Quote deadline is required"),
 	shipDate: z.string().optional(),
@@ -73,7 +73,6 @@ const rfqSchema = z.object({
 });
 
 type RFQFormValues = z.infer<typeof rfqSchema>;
-type RFQItemFormValues = z.infer<typeof rfqItemSchema>;
 
 // ─────────────────────────────────────────────────────────────
 // 🔹 SIDEBAR MENU
@@ -96,7 +95,6 @@ const BUYER_MENU = [
 // 🔹 HELPER FUNCTIONS
 // ─────────────────────────────────────────────────────────────
 
-// Generate RFQ number client-side only (avoids hydration mismatch)
 const generateRFQNumber = (seed = "xxxx") => {
 	const date = new Date().toISOString().slice(0, 10).replace(/-/g, "");
 	const random = seed.slice(-4).padStart(4, "0");
@@ -113,12 +111,14 @@ function ConfirmationModal({
 	rfqNumber,
 	itemCount,
 	onConfirm,
+	isSubmitting,
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	rfqNumber: string;
 	itemCount: number;
 	onConfirm: () => void;
+	isSubmitting: boolean;
 }) {
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -156,10 +156,23 @@ function ConfirmationModal({
 				</div>
 
 				<DialogFooter className="gap-2 sm:gap-0">
-					<Button variant="outline" onClick={() => onOpenChange(false)}>
+					<Button
+						variant="outline"
+						onClick={() => onOpenChange(false)}
+						disabled={isSubmitting}
+					>
 						Cancel
 					</Button>
-					<Button onClick={onConfirm}>Confirm & Submit</Button>
+					<Button onClick={onConfirm} disabled={isSubmitting}>
+						{isSubmitting ? (
+							<>
+								<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+								Submitting...
+							</>
+						) : (
+							"Confirm & Submit"
+						)}
+					</Button>
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>
@@ -172,9 +185,10 @@ function ConfirmationModal({
 
 export default function CreateRFQPage() {
 	const router = useRouter();
+	const queryClient = useQueryClient();
 	const [showConfirmation, setShowConfirmation] = useState(false);
 
-	// Generate RFQ number client-side only (avoids hydration mismatch)
+	// Generate RFQ number client-side only
 	const [rfqNumber, setRfqNumber] = useState<string>(generateRFQNumber("ssr"));
 	useEffect(() => {
 		const date = new Date().toISOString().slice(0, 10).replace(/-/g, "");
@@ -212,59 +226,52 @@ export default function CreateRFQPage() {
 	const items = watch("items");
 	const itemCount = items.length;
 
+	// 🔹 TanStack Query Mutation
+	const createRFQ = useMutation({
+		mutationFn: async (data: RFQFormValues) => {
+			const payload = {
+				special_instructions: data.specialInstructions,
+				quote_valid_until: data.quoteValidUntil,
+				ship_date: data.shipDate || null,
+				ship_via: data.shipVia || "",
+				fob_point: data.fobPoint || "",
+				payment_terms: data.paymentTerms || "",
+				comments: data.comments || "",
+				items: data.items.map((item, index) => ({
+					line_number: index + 1,
+					description: item.description,
+					quantity: item.quantity,
+					taxable: item.taxable,
+				})),
+			};
+
+			return apiClient.post<{ id: number; rfq_number: string }>(
+				"/rfqs",
+				payload,
+			);
+		},
+		onSuccess: (newRFQ) => {
+			// Invalidate RFQ list cache to trigger refetch
+			queryClient.invalidateQueries({ queryKey: ["rfqs"] });
+			toast.success("RFQ submitted successfully", { id: "submit-rfq" });
+			router.push(`/dashboard/buyer/rfqs/${newRFQ.id}`);
+		},
+		onError: (error: Error) => {
+			toast.error(error.message || "Failed to create RFQ", {
+				id: "submit-rfq",
+			});
+		},
+	});
+
 	// 🔹 Handlers
 	const onSubmit = (data: RFQFormValues) => {
 		setShowConfirmation(true);
 	};
 
-	const handleConfirm = async () => {
-		toast.loading("Submitting RFQ...", { id: "submit-rfq" });
-
-		try {
-			// Prepare payload matching Go RFQ struct (snake_case keys)
-			const payload = {
-				// Buyer info pulled from auth token on backend
-				special_instructions: watch("specialInstructions"),
-				quote_valid_until: watch("quoteValidUntil"),
-				ship_date: watch("shipDate") || null,
-				ship_via: watch("shipVia") || "",
-				fob_point: watch("fobPoint") || "",
-				payment_terms: watch("paymentTerms") || "",
-				comments: watch("comments") || "",
-				items: items.map((item, index) => ({
-					line_number: index + 1, // Backend expects 1-based line numbers
-					description: item.description,
-					quantity: item.quantity,
-					taxable: item.taxable,
-					// unit_price and amount are set by supplier in quotation, not here
-				})),
-			};
-
-			const response = await fetch(
-				`${process.env.NEXT_PUBLIC_API_URL}/create-rfqs`,
-				{
-					method: "POST",
-					headers: {
-						"Content-Type": "application/json",
-						Authorization: `Bearer ${localStorage.getItem("token")}`,
-					},
-					body: JSON.stringify(payload),
-				},
-			);
-
-			if (!response.ok) {
-				const errorData = await response.json();
-				throw new Error(errorData.message || "Failed to create RFQ");
-			}
-
-			toast.success("RFQ submitted successfully", { id: "submit-rfq" });
-			router.push("/dashboard/buyer/rfqs");
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : "Something went wrong",
-				{ id: "submit-rfq" },
-			);
-		}
+	const handleConfirm = () => {
+		const formData = watch();
+		createRFQ.mutate(formData);
+		setShowConfirmation(false);
 	};
 
 	const handleAddItem = () => {
@@ -288,7 +295,7 @@ export default function CreateRFQPage() {
 		// 		} as React.CSSProperties
 		// 	}
 		// >
-		// 	<AppSidebar variant="inset" items={BUYER_MENU} userRole="buyer" />
+		// <AppSidebar variant="inset" items={BUYER_MENU} userRole="buyer" />
 		<SidebarInset>
 			<SiteHeader />
 			<div className="flex flex-1 flex-col">
@@ -318,7 +325,19 @@ export default function CreateRFQPage() {
 									<Button variant="outline" onClick={() => router.back()}>
 										Cancel
 									</Button>
-									<Button onClick={handleSubmit(onSubmit)}>Submit RFQ</Button>
+									<Button
+										onClick={handleSubmit(onSubmit)}
+										disabled={createRFQ.isPending}
+									>
+										{createRFQ.isPending ? (
+											<>
+												<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+												Submitting...
+											</>
+										) : (
+											"Submit RFQ"
+										)}
+									</Button>
 								</div>
 							</div>
 						</div>
@@ -339,6 +358,7 @@ export default function CreateRFQPage() {
 										placeholder="e.g., IQF processing, 500g vacuum packs, HACCP certified, storage at -18°C"
 										className="min-h-[120px]"
 										{...register("specialInstructions")}
+										disabled={createRFQ.isPending}
 									/>
 									{errors.specialInstructions && (
 										<p className="text-xs text-destructive mt-1">
@@ -372,6 +392,7 @@ export default function CreateRFQPage() {
 												className={
 													errors.quoteValidUntil ? "border-destructive" : ""
 												}
+												disabled={createRFQ.isPending}
 											/>
 											{errors.quoteValidUntil && (
 												<p className="text-xs text-destructive mt-1">
@@ -383,7 +404,11 @@ export default function CreateRFQPage() {
 											<label className="text-sm font-medium">
 												Expected Ship Date
 											</label>
-											<Input type="date" {...register("shipDate")} />
+											<Input
+												type="date"
+												{...register("shipDate")}
+												disabled={createRFQ.isPending}
+											/>
 										</div>
 									</div>
 
@@ -397,6 +422,7 @@ export default function CreateRFQPage() {
 													<Select
 														onValueChange={field.onChange}
 														defaultValue={field.value}
+														disabled={createRFQ.isPending}
 													>
 														<SelectTrigger>
 															<SelectValue placeholder="Select method" />
@@ -419,6 +445,7 @@ export default function CreateRFQPage() {
 											<Input
 												placeholder="e.g., Chittagong Port"
 												{...register("fobPoint")}
+												disabled={createRFQ.isPending}
 											/>
 										</div>
 										<div>
@@ -432,6 +459,7 @@ export default function CreateRFQPage() {
 													<Select
 														onValueChange={field.onChange}
 														defaultValue={field.value}
+														disabled={createRFQ.isPending}
 													>
 														<SelectTrigger>
 															<SelectValue placeholder="Select terms" />
@@ -469,6 +497,7 @@ export default function CreateRFQPage() {
 										variant="outline"
 										size="sm"
 										onClick={handleAddItem}
+										disabled={createRFQ.isPending}
 									>
 										<Plus className="mr-2 h-4 w-4" /> Add Item
 									</Button>
@@ -504,6 +533,7 @@ export default function CreateRFQPage() {
 																		? "border-destructive"
 																		: ""
 																}
+																disabled={createRFQ.isPending}
 															/>
 															{errors.items?.[index]?.description && (
 																<p className="text-xs text-destructive mt-1">
@@ -525,6 +555,7 @@ export default function CreateRFQPage() {
 																{...register(`items.${index}.quantity`, {
 																	valueAsNumber: true,
 																})}
+																disabled={createRFQ.isPending}
 															/>
 															{errors.items?.[index]?.quantity && (
 																<p className="text-xs text-destructive mt-1">
@@ -537,6 +568,7 @@ export default function CreateRFQPage() {
 																type="checkbox"
 																{...register(`items.${index}.taxable`)}
 																className="h-4 w-4 rounded border-gray-300"
+																disabled={createRFQ.isPending}
 															/>
 														</TableCell>
 														<TableCell>
@@ -546,6 +578,7 @@ export default function CreateRFQPage() {
 																size="icon"
 																className="h-8 w-8 text-destructive"
 																onClick={() => handleRemoveItem(index)}
+																disabled={createRFQ.isPending}
 															>
 																<Trash2 className="h-4 w-4" />
 															</Button>
@@ -578,16 +611,30 @@ export default function CreateRFQPage() {
 										placeholder="Delivery instructions, quality expectations, communication preferences..."
 										className="min-h-[100px]"
 										{...register("comments")}
+										disabled={createRFQ.isPending}
 									/>
 								</CardContent>
 							</Card>
 
 							{/* Submit Actions */}
 							<div className="flex justify-end gap-2 px-4 lg:px-6 pb-6">
-								<Button variant="outline" onClick={() => router.back()}>
+								<Button
+									variant="outline"
+									onClick={() => router.back()}
+									disabled={createRFQ.isPending}
+								>
 									Cancel
 								</Button>
-								<Button type="submit">Submit RFQ</Button>
+								<Button type="submit" disabled={createRFQ.isPending}>
+									{createRFQ.isPending ? (
+										<>
+											<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+											Submitting...
+										</>
+									) : (
+										"Submit RFQ"
+									)}
+								</Button>
 							</div>
 						</form>
 					</div>
@@ -595,14 +642,15 @@ export default function CreateRFQPage() {
 			</div>
 		</SidebarInset>
 
-		// 	{/* Confirmation Modal */}
-		// 	<ConfirmationModal
-		// 		open={showConfirmation}
-		// 		onOpenChange={setShowConfirmation}
-		// 		rfqNumber={rfqNumber}
-		// 		itemCount={itemCount}
-		// 		onConfirm={handleConfirm}
-		// 	/>
+		/* Confirmation Modal */
+		// <ConfirmationModal
+		// 	open={showConfirmation}
+		// 	onOpenChange={setShowConfirmation}
+		// 	rfqNumber={rfqNumber}
+		// 	itemCount={itemCount}
+		// 	onConfirm={handleConfirm}
+		// 	isSubmitting={createRFQ.isPending}
+		// />
 		// </SidebarProvider>
 	);
 }

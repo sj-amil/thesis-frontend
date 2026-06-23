@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import {
@@ -12,8 +13,6 @@ import {
 	ArrowDown,
 	MoreHorizontal,
 	Plus,
-	FileText,
-	Calendar,
 	Clock,
 	CheckCircle,
 	XCircle,
@@ -32,14 +31,6 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/components/ui/card";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -62,7 +53,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 // ─────────────────────────────────────────────────────────────
 // 🔹 TYPES & MOCK DATA
@@ -197,116 +187,11 @@ const getStatusBadge = (status: RFQ["status"]) => {
 };
 
 // ─────────────────────────────────────────────────────────────
-// 🔹 DETAIL MODAL
-// ─────────────────────────────────────────────────────────────
-
-function RFQDetailModal({
-	rfq,
-	onClose,
-	onEdit,
-	onDelete,
-}: {
-	rfq: RFQ | null;
-	onClose: () => void;
-	onEdit: (id: string) => void;
-	onDelete: (id: string) => void;
-}) {
-	if (!rfq) return null;
-
-	return (
-		<Dialog open={!!rfq} onOpenChange={(open) => !open && onClose()}>
-			<DialogContent className="sm:max-w-[600px]">
-				<DialogHeader>
-					<DialogTitle className="flex items-center gap-2">
-						<FileText className="h-5 w-5" />
-						{rfq.rfq_number}
-						{getStatusBadge(rfq.status)}
-					</DialogTitle>
-					<DialogDescription>{rfq.title}</DialogDescription>
-				</DialogHeader>
-
-				<div className="grid gap-4 py-4">
-					<div className="grid grid-cols-2 gap-4">
-						<div>
-							<label className="text-xs font-medium text-muted-foreground">
-								Title
-							</label>
-							<p className="text-sm font-medium">{rfq.title}</p>
-						</div>
-						<div>
-							<label className="text-xs font-medium text-muted-foreground">
-								Total Value
-							</label>
-							<p className="text-sm font-bold text-primary">
-								{rfq.total_value ? formatCurrency(rfq.total_value) : "—"}
-							</p>
-						</div>
-					</div>
-					<div>
-						<label className="text-xs font-medium text-muted-foreground">
-							Specifications
-						</label>
-						<p className="text-sm text-muted-foreground">
-							{rfq.specifications}
-						</p>
-					</div>
-					<div className="grid grid-cols-2 gap-4">
-						<div>
-							<label className="text-xs font-medium text-muted-foreground">
-								Deadline
-							</label>
-							<p className="text-sm">{formatDate(rfq.deadline)}</p>
-						</div>
-						<div>
-							<label className="text-xs font-medium text-muted-foreground">
-								Line Items
-							</label>
-							<p className="text-sm font-medium">{rfq.total_items} items</p>
-						</div>
-					</div>
-					<div className="grid grid-cols-2 gap-4 pt-2 border-t">
-						<div>
-							<label className="text-xs font-medium text-muted-foreground">
-								Created
-							</label>
-							<p className="text-xs text-muted-foreground">
-								{formatDate(rfq.created_at)}
-							</p>
-						</div>
-						<div>
-							<label className="text-xs font-medium text-muted-foreground">
-								Last Updated
-							</label>
-							<p className="text-xs text-muted-foreground">
-								{formatDate(rfq.updated_at)}
-							</p>
-						</div>
-					</div>
-				</div>
-
-				<DialogFooter className="gap-2 sm:gap-0">
-					<Button variant="outline" onClick={onClose}>
-						Close
-					</Button>
-					{rfq.status === "draft" && (
-						<Button variant="secondary" onClick={() => onEdit(rfq.id)}>
-							<Pencil className="mr-2 h-4 w-4" /> Edit RFQ
-						</Button>
-					)}
-					<Button variant="destructive" onClick={() => onDelete(rfq.id)}>
-						<Trash2 className="mr-2 h-4 w-4" /> Delete
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
-	);
-}
-
-// ─────────────────────────────────────────────────────────────
 // 🔹 MAIN PAGE COMPONENT
 // ─────────────────────────────────────────────────────────────
 
 export default function RFQListPage() {
+	const router = useRouter();
 	const [rfqs, setRfqs] = useState<RFQ[]>(MOCK_RFQS);
 	const [searchQuery, setSearchQuery] = useState("");
 	const [filterStatus, setFilterStatus] = useState<RFQ["status"] | "all">(
@@ -316,7 +201,6 @@ export default function RFQListPage() {
 		key: keyof RFQ;
 		direction: "asc" | "desc";
 	} | null>(null);
-	const [selectedRFQ, setSelectedRFQ] = useState<RFQ | null>(null);
 
 	// 🔹 Filter & Sort Logic
 	const filteredAndSortedRFQs = useMemo(() => {
@@ -365,13 +249,16 @@ export default function RFQListPage() {
 		});
 	};
 
-	const handleView = (rfq: RFQ) => setSelectedRFQ(rfq);
+	// ✅ Navigates to the specific RFQ detail page
+	const handleView = (rfq: RFQ) => {
+		router.push(`/buyer/rfqs/${rfq.id}`);
+	};
 
 	const handleEdit = (id: string) => {
 		toast.info(`Edit RFQ: ${id}`, {
 			description: "Navigate to edit form (demo)",
 		});
-		setSelectedRFQ(null);
+		// router.push(`/buyer/rfqs/${id}/edit`); // Uncomment when edit page is ready
 	};
 
 	const handleDelete = (id: string) => {
@@ -379,14 +266,14 @@ export default function RFQListPage() {
 		setTimeout(() => {
 			setRfqs((prev) => prev.filter((rfq) => rfq.id !== id));
 			toast.success("RFQ deleted", { id: "delete-rfq" });
-			setSelectedRFQ(null);
 		}, 600);
 	};
 
 	const handleAdd = () => {
-		toast.info("Navigate to /dashboard/buyer/rfqs/new", {
-			description: "Create new RFQ form (demo)",
+		toast.info("Navigate to /buyer/rfqs/create", {
+			description: "Create new RFQ",
 		});
+		router.push("/buyer/rfqs/create");
 	};
 
 	const renderSortIcon = (key: keyof RFQ) => {
@@ -408,7 +295,7 @@ export default function RFQListPage() {
 		// 		} as React.CSSProperties
 		// 	}
 		// >
-		// 	<AppSidebar variant="inset" items={BUYER_MENU} userRole="buyer" />
+		// <AppSidebar variant="inset" items={BUYER_MENU} userRole="buyer" />
 		<SidebarInset>
 			<SiteHeader />
 			<div className="flex flex-1 flex-col">
@@ -523,7 +410,7 @@ export default function RFQListPage() {
 														<TableRow
 															key={rfq.id}
 															className="cursor-pointer hover:bg-muted/50"
-															onClick={() => handleView(rfq)}
+															onClick={() => handleView(rfq)} // ✅ Navigates to detail page
 														>
 															<TableCell className="font-mono text-sm">
 																{rfq.rfq_number}
@@ -560,7 +447,7 @@ export default function RFQListPage() {
 																		<DropdownMenuItem
 																			onClick={(e) => {
 																				e.stopPropagation();
-																				handleView(rfq);
+																				handleView(rfq); // ✅ Navigates to detail page
 																			}}
 																		>
 																			<Eye className="mr-2 h-4 w-4" /> View
@@ -614,8 +501,8 @@ export default function RFQListPage() {
 							<Card className="bg-muted/30 border-dashed">
 								<CardContent className="py-3">
 									<p className="text-xs text-muted-foreground">
-										💡 <strong>Demo Mode:</strong> Click any row to view RFQ
-										details. Replace mock data with Go API fetches when ready.
+										💡 <strong>Note:</strong> Click any row or "View Details" to
+										navigate to the specific RFQ page.
 									</p>
 								</CardContent>
 							</Card>
@@ -624,14 +511,6 @@ export default function RFQListPage() {
 				</div>
 			</div>
 		</SidebarInset>
-
-		// 	{/* Detail Modal */}
-		// 	<RFQDetailModal
-		// 		rfq={selectedRFQ}
-		// 		onClose={() => setSelectedRFQ(null)}
-		// 		onEdit={handleEdit}
-		// 		onDelete={handleDelete}
-		// 	/>
 		// </SidebarProvider>
 	);
 }

@@ -27,14 +27,21 @@ import {
 	SidebarMenuItem,
 	SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { LayoutDashboard, Users, Settings, Package } from "lucide-react";
+import {
+	LayoutDashboard,
+	Users,
+	Settings,
+	Package,
+	PackageSearch,
+} from "lucide-react";
 
 // 1. Define your buyer navigation links
 const buyerNavItems = [
 	{ title: "Dashboard", url: "/buyer", icon: LayoutDashboard },
 	{ title: "RFQs", url: "/buyer/rfqs", icon: Package },
-	{ title: "Orders", url: "/buyer/orders", icon: Users },
 	{ title: "Quotations", url: "/buyer/quotes", icon: Settings },
+	{ title: "Orders", url: "/buyer/orders", icon: Users },
+	{ title: "Products", url: "/buyer/products", icon: PackageSearch },
 ];
 
 export default function BuyerLayout({
